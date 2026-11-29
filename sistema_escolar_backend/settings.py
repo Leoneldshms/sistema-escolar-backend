@@ -74,6 +74,7 @@ WSGI_APPLICATION = 'sistema_escolar_backend.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
+        
         'OPTIONS': {
             'read_default_file': os.path.join(BASE_DIR, "my.cnf"),
             'charset': 'utf8mb4',
