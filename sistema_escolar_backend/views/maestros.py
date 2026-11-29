@@ -1,61 +1,90 @@
-from django.db.models import *
+from django.contrib.auth.models import Group, User
 from django.db import IntegrityError, transaction
-from sistema_escolar_backend.serializers import UserSerializer
-from sistema_escolar_backend.serializers import *
-from sistema_escolar_backend.models import *
-from rest_framework import permissions
-from rest_framework import generics
-from rest_framework.views import APIView
-from rest_framework import status
+from django.db.models import Q
+from rest_framework import generics, permissions, status
 from rest_framework.response import Response
-from django.contrib.auth.models import Group
 
-class MaestroCreateView(APIView):
-    def post(self, request):
-        data = request.data
-        email = data.get('email')
-        if not isinstance(email, str) or not email.strip():
-            return Response({'email': 'El correo electrónico es obligatorio.'}, status=status.HTTP_400_BAD_REQUEST)
+from sistema_escolar_backend.models import Maestros
+from sistema_escolar_backend.serializers import MaestroSerializer, UserSerializer
+from sistema_escolar_backend.views.comun import (
+    CAMPOS_USUARIO,
+    a_fecha,
+    mayusculas,
+    respuesta_faltantes,
+)
 
-        email = email.strip()
-        if len(email) > 150:
-            return Response({'email': 'El correo electrónico no puede exceder 150 caracteres.'}, status=status.HTTP_400_BAD_REQUEST)
+ROL = "maestro"
 
-        if User.objects.filter(email__iexact=email).exists() or User.objects.filter(username__iexact=email).exists():
-            return Response({'email': 'Ya existe una cuenta con ese correo electrónico.'}, status=status.HTTP_400_BAD_REQUEST)
+
+class MaestrosAll(generics.CreateAPIView):
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request, *args, **kwargs):
+        maestros = Maestros.objects.filter(user__is_active=True).order_by("id")
+        return Response(MaestroSerializer(maestros, many=True).data, status=status.HTTP_200_OK)
+
+
+class MaestrosView(generics.CreateAPIView):
+    def get_permissions(self):
+        if self.request.method in ("GET", "PUT", "DELETE"):
+            return [permissions.IsAuthenticated()]
+        return []
+
+    @transaction.atomic
+    def post(self, request, *args, **kwargs):
+        user_serializer = UserSerializer(data=request.data)
+        if not user_serializer.is_valid():
+            return Response(user_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        error = respuesta_faltantes(request.data, CAMPOS_USUARIO)
+        if error:
+            return error
+
+        email = request.data["email"].strip()
+        if User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).exists():
+            return Response(
+                {"message": "El usuario " + email + " ya está registrado"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        materias = request.data.get("materias_array", [])
+        if not isinstance(materias, list) or not all(isinstance(item, str) for item in materias):
+            return Response(
+                {"message": "materias_array debe ser una lista de textos"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         try:
-            # Usamos transaction.atomic() para asegurar que si algo falla, 
-            # no se guarde el usuario a medias en la base de datos.
+            fecha_nacimiento = a_fecha(request.data.get("fecha_nacimiento"))
+        except ValueError as error:
+            return Response({"message": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
             with transaction.atomic():
-                # 1. Creamos el usuario base de Django para la autenticación
                 user = User.objects.create_user(
                     username=email,
-                    password=data.get('password'),
-                    first_name=data.get('first_name'),
-                    last_name=data.get('last_name'),
-                    email=email
+                    email=email,
+                    password=request.data["password"],
+                    first_name=request.data["first_name"],
+                    last_name=request.data["last_name"],
+                    is_active=True,
                 )
-                
-                # 2. Creamos el perfil de maestro asociado a ese usuario con los campos de tu modelo
+                group, _ = Group.objects.get_or_create(name=ROL)
+                group.user_set.add(user)
                 maestro = Maestros.objects.create(
                     user=user,
-                    id_trabajador=data.get('id_trabajador'),
-                    fecha_nacimiento=data.get('fecha_nacimiento'),
-                    telefono=data.get('telefono'),
-                    rfc=data.get('rfc'),
-                    cubiculo=data.get('cubiculo'),
-                    area_investigacion=data.get('area_investigacion'),
-                    materias=data.get('materias')
-                    
+                    id_trabajador=request.data.get("id_trabajador"),
+                    fecha_nacimiento=fecha_nacimiento,
+                    telefono=request.data.get("telefono"),
+                    rfc=mayusculas(request.data.get("rfc")),
+                    cubiculo=request.data.get("cubiculo"),
+                    area_investigacion=request.data.get("area_investigacion"),
+                    materias_array=materias,
                 )
-            
-            # Si todo sale bien, serializamos usando el MaestroSerializer y respondemos con 201
-            serializer = MaestroSerializer(maestro)
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
-            
         except IntegrityError:
             return Response(
-                {'email': 'Ya existe una cuenta con ese correo electrónico.'},
-                status=status.HTTP_400_BAD_REQUEST
+                {"message": "El usuario " + email + " ya está registrado"},
+                status=status.HTTP_400_BAD_REQUEST,
             )
+
+        return Response(MaestroSerializer(maestro).data, status=status.HTTP_201_CREATED)

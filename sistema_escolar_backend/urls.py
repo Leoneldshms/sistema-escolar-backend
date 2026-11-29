@@ -1,33 +1,22 @@
 from django.contrib import admin
-from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
-from .views.bootstrap import VersionView
-from sistema_escolar_backend.views import users
-from sistema_escolar_backend.views import auth
-
-# Importa tus vistas correctamente
-from .views.alumnos import AlumnoCreateView
-from .views.maestros import MaestroCreateView 
+from django.urls import path
+from sistema_escolar_backend.views import administradores, alumnos, auth, maestros
 
 urlpatterns = [
-    # Create Admin (Vista clásica de la plataforma)
-    path('admin/', users.AdminView.as_view()),
-    
-    # Login
+    path('panel/', admin.site.urls),
+    path('admin/', administradores.AdminView.as_view()),
+    path('lista-admins/', administradores.AdminAll.as_view()),
+    path('alumnos/', alumnos.AlumnosView.as_view()),
+    path('lista-alumnos/', alumnos.AlumnosAll.as_view()),
+    path('maestros/', maestros.MaestrosView.as_view()),
+    path('lista-maestros/', maestros.MaestrosAll.as_view()),
     path('login/', auth.CustomAuthToken.as_view()),
-    
-    # Logout
     path('logout/', auth.Logout.as_view()),
-        
-    # Registro de alumnos
-    path('api/v1/alumnos/registrar/', AlumnoCreateView.as_view(), name='registrar_alumno'),
-    
-    # Registro de maestros
-    path('api/v1/maestros/registrar/', MaestroCreateView.as_view(), name='registrar_maestro'),
-    
-    # Registro de administradores
-    path('api/v1/admin/registrar/', users.AdminView.as_view(), name='registrar_admin')
+    path('api/v1/alumnos/registrar/', alumnos.AlumnosView.as_view(), name='registrar_alumno'),
+    path('api/v1/maestros/registrar/', maestros.MaestrosView.as_view(), name='registrar_maestro'),
+    path('api/v1/admin/registrar/', administradores.AdminView.as_view(), name='registrar_admin'),
 ]
 
 if settings.DEBUG:
