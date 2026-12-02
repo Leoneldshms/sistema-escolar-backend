@@ -37,3 +37,31 @@ def a_fecha(valor):
 
 def mayusculas(valor):
     return valor.upper() if isinstance(valor, str) else valor
+
+
+def rol_de(user):
+    grupo = user.groups.first()
+    return grupo.name if grupo else None
+
+
+def prohibido(mensaje):
+    return Response({"message": mensaje}, 403)
+
+
+def id_valido(valor):
+    # Devuelve el id como entero, o None si falta o no es un número válido
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        return None
+
+
+def buscar_perfil(modelo, id_registro):
+    # Perfil activo por id, o (None, respuesta de error) si el id es inválido o no existe
+    id_registro = id_valido(id_registro)
+    if id_registro is None:
+        return None, Response({"message": "El id es obligatorio y debe ser numérico"}, 400)
+    perfil = modelo.objects.select_related("user").filter(id=id_registro, user__is_active=True).first()
+    if perfil is None:
+        return None, Response({"message": "Registro no encontrado"}, 404)
+    return perfil, None
