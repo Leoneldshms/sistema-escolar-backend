@@ -9,6 +9,7 @@ from sistema_escolar_backend.serializers import AlumnoSerializer, UserSerializer
 from sistema_escolar_backend.views.comun import (
     CAMPOS_USUARIO,
     a_fecha,
+    filtrar_y_ordenar,
     mayusculas,
     respuesta_faltantes,
 )
@@ -20,8 +21,37 @@ class AlumnosAll(generics.CreateAPIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request, *args, **kwargs):
-        alumnos = Alumnos.objects.filter(user__is_active=True).order_by("id")
-        return Response(AlumnoSerializer(alumnos, many=True).data, status=status.HTTP_200_OK)
+        alumnos = filtrar_y_ordenar(
+            Alumnos.objects.filter(user__is_active=True).select_related("user"),
+            request.query_params,
+            campos_busqueda=[
+                "user__first_name",
+                "user__last_name",
+                "user__email",
+                "matricula",
+                "curp",
+                "rfc",
+                "ocupacion",
+            ],
+            filtros={
+                "matricula": "matricula__icontains",
+                "ocupacion": "ocupacion__icontains",
+                "edad": "edad",
+                "edad_min": "edad__gte",
+                "edad_max": "edad__lte",
+            },
+            orden_permitido={
+                "id": "id",
+                "nombre": "user__first_name",
+                "apellido": "user__last_name",
+                "email": "user__email",
+                "matricula": "matricula",
+                "edad": "edad",
+                "creation": "creation",
+            },
+        )
+        lista = AlumnoSerializer(alumnos, many=True).data
+        return Response(lista, 200)
 
 
 class AlumnosView(generics.CreateAPIView):
