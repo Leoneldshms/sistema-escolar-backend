@@ -46,9 +46,6 @@ class MaestrosAll(generics.CreateAPIView):
                 "id_trabajador": "id_trabajador__icontains",
                 "area_investigacion": "area_investigacion__icontains",
                 "cubiculo": "cubiculo__icontains",
-                "edad": "edad",
-                "edad_min": "edad__gte",
-                "edad_max": "edad__lte",
             },
             orden_permitido={
                 "id": "id",
@@ -57,7 +54,6 @@ class MaestrosAll(generics.CreateAPIView):
                 "email": "user__email",
                 "id_trabajador": "id_trabajador",
                 "area_investigacion": "area_investigacion",
-                "edad": "edad",
                 "creation": "creation",
             },
         )
@@ -72,6 +68,8 @@ class MaestrosView(generics.CreateAPIView):
 
     #Obtener un maestro por id (GET /maestros/?id=)
     def get(self, request, *args, **kwargs):
+        if rol_de(request.user) not in (ROL_ADMIN, ROL):
+            return prohibido("No tienes permiso para consultar maestros")
         maestro, error = buscar_perfil(Maestros, request.query_params.get("id"))
         if error:
             return error
@@ -82,6 +80,8 @@ class MaestrosView(generics.CreateAPIView):
     #Actualizar datos de un maestro (PUT /maestros/); el email y la contraseña no se modifican
     @transaction.atomic
     def put(self, request, *args, **kwargs):
+        if rol_de(request.user) not in (ROL_ADMIN, ROL):
+            return prohibido("No tienes permiso para editar maestros")
         maestro, error = buscar_perfil(Maestros, request.data.get("id"))
         if error:
             return error
@@ -90,16 +90,25 @@ class MaestrosView(generics.CreateAPIView):
         error = respuesta_faltantes(request.data, ["first_name", "last_name"])
         if error:
             return error
+        if not all(
+            isinstance(request.data[campo], str) and request.data[campo].strip()
+            for campo in ("first_name", "last_name")
+        ):
+            return Response({"message": "El nombre y los apellidos deben ser texto"}, 400)
+        for campo in ("id_trabajador", "telefono", "rfc", "cubiculo", "area_investigacion"):
+            valor = request.data.get(campo, getattr(maestro, campo))
+            if valor is not None and not isinstance(valor, str):
+                return Response({"message": f"El campo {campo} debe ser texto"}, 400)
         materias = request.data.get("materias_array", maestro.materias_array)
-        if not isinstance(materias, list):
-            return Response({"message": "materias_array debe ser una lista"}, 400)
+        if not isinstance(materias, list) or not all(isinstance(item, str) for item in materias):
+            return Response({"message": "materias_array debe ser una lista de textos"}, 400)
         try:
-            fecha_nacimiento = a_fecha(request.data.get("fecha_nacimiento")) or maestro.fecha_nacimiento
+            fecha = a_fecha(request.data.get("fecha_nacimiento"))
         except ValueError as e:
             return Response({"message": str(e)}, 400)
-
-        maestro.user.first_name = request.data["first_name"]
-        maestro.user.last_name = request.data["last_name"]
+        fecha_nacimiento = fecha.date().isoformat() if fecha else maestro.fecha_nacimiento
+        maestro.user.first_name = request.data["first_name"].strip()
+        maestro.user.last_name = request.data["last_name"].strip()
         maestro.user.save()
 
         maestro.id_trabajador = request.data.get("id_trabajador", maestro.id_trabajador)
@@ -107,7 +116,6 @@ class MaestrosView(generics.CreateAPIView):
         maestro.telefono = request.data.get("telefono", maestro.telefono)
         maestro.rfc = mayusculas(request.data.get("rfc", maestro.rfc))
         maestro.cubiculo = request.data.get("cubiculo", maestro.cubiculo)
-        maestro.edad = request.data.get("edad", maestro.edad)
         maestro.area_investigacion = request.data.get("area_investigacion", maestro.area_investigacion)
         maestro.materias_array = materias
         maestro.update = timezone.now()
@@ -117,6 +125,8 @@ class MaestrosView(generics.CreateAPIView):
     #Eliminar por completo un maestro y su usuario (DELETE /maestros/?id=)
     @transaction.atomic
     def delete(self, request, *args, **kwargs):
+        if rol_de(request.user) not in (ROL_ADMIN, ROL):
+            return prohibido("No tienes permiso para eliminar maestros")
         maestro, error = buscar_perfil(Maestros, request.query_params.get("id"))
         if error:
             return error

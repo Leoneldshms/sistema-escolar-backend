@@ -13,6 +13,7 @@ from sistema_escolar_backend.views.comun import (
     filtrar_y_ordenar,
     mayusculas,
     respuesta_faltantes,
+    entero_validado,
     buscar_perfil,
     prohibido,
     rol_de,
@@ -85,28 +86,39 @@ class AdminView(generics.CreateAPIView):
         error = respuesta_faltantes(request.data, ["first_name", "last_name"])
         if error:
             return error
+        if not all(
+            isinstance(request.data[campo], str) and request.data[campo].strip()
+            for campo in ("first_name", "last_name")
+        ):
+            return Response({"message": "El nombre y los apellidos deben ser texto"}, 400)
+        for campo in ("clave_admin", "telefono", "rfc", "ocupacion"):
+            if campo in request.data and request.data[campo] is not None and not isinstance(request.data[campo], str):
+                return Response({"message": f"El campo {campo} debe ser texto"}, 400)
+        if "edad" in request.data:
+            try:
+                edad = entero_validado(request.data["edad"], "edad", minimo=18)
+            except ValueError as error:
+                return Response({"message": str(error)}, 400)
+        else:
+            edad = admin.edad
 
-        admin.user.first_name = request.data["first_name"]
-        admin.user.last_name = request.data["last_name"]
+        admin.user.first_name = request.data["first_name"].strip()
+        admin.user.last_name = request.data["last_name"].strip()
         admin.user.save()
 
         admin.clave_admin = request.data.get("clave_admin", admin.clave_admin)
         admin.telefono = request.data.get("telefono", admin.telefono)
         admin.rfc = mayusculas(request.data.get("rfc", admin.rfc))
-        admin.edad = request.data.get("edad", admin.edad)
+        admin.edad = edad
         admin.ocupacion = request.data.get("ocupacion", admin.ocupacion)
         admin.update = timezone.now()
         admin.save()
         return Response({"message": "Administrador actualizado correctamente", "admin": AdminSerializer(admin).data}, 200)
 
-    #Desactivar un administrador sin borrarlo (PATCH /admin/ con {id, is_active: false})
-    @transaction.atomic
-    def patch(self, request, *args, **kwargs):
+    def _desactivar_admin(self, request, id_admin):
         if rol_de(request.user) != ROL:
             return prohibido(SOLO_ADMIN)
-        if request.data.get("is_active") is not False:
-            return Response({"message": "Solo se permite desactivar con is_active=false"}, 400)
-        admin, error = buscar_perfil(Administradores, request.data.get("id"))
+        admin, error = buscar_perfil(Administradores, id_admin)
         if error:
             return error
         if admin.user_id == request.user.id:
@@ -117,6 +129,20 @@ class AdminView(generics.CreateAPIView):
         # Cierra sus sesiones abiertas
         Token.objects.filter(user=admin.user).delete()
         return Response({"message": "Administrador desactivado correctamente"}, 200)
+
+    # DELETE desactiva la cuenta; PATCH se conserva por compatibilidad con clientes anteriores.
+    @transaction.atomic
+    def delete(self, request, *args, **kwargs):
+        id_admin = request.query_params.get("id") or request.data.get("id")
+        return self._desactivar_admin(request, id_admin)
+
+    @transaction.atomic
+    def patch(self, request, *args, **kwargs):
+        if rol_de(request.user) != ROL:
+            return prohibido(SOLO_ADMIN)
+        if request.data.get("is_active") is not False:
+            return Response({"message": "Solo se permite desactivar con is_active=false"}, 400)
+        return self._desactivar_admin(request, request.data.get("id"))
 
     #Registrar nuevo usuario
     @transaction.atomic

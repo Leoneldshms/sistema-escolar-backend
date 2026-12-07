@@ -103,6 +103,22 @@ def id_valido(valor):
         return None
 
 
+def entero_validado(valor, campo, minimo=None):
+    if valor is None or valor == "":
+        return None
+    if isinstance(valor, bool):
+        raise ValueError(f"El campo '{campo}' debe ser un número entero.")
+    if isinstance(valor, int):
+        numero = valor
+    elif isinstance(valor, str) and valor.strip().isdigit():
+        numero = int(valor.strip())
+    else:
+        raise ValueError(f"El campo '{campo}' debe ser un número entero.")
+    if minimo is not None and numero < minimo:
+        raise ValueError(f"El campo '{campo}' debe ser mayor o igual a {minimo}.")
+    return numero
+
+
 def buscar_perfil(modelo, id_registro):
     # Perfil activo por id, o (None, respuesta de error) si el id es inválido o no existe
     id_registro = id_valido(id_registro)
