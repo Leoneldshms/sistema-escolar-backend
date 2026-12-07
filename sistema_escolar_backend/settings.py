@@ -1,5 +1,8 @@
 import os
 
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Configura DJANGO_SECRET_KEY con un valor privado fuera de desarrollo.
@@ -55,7 +58,19 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = os.path.join(BASE_DIR, "media")
 
 STATIC_URL = "/static/"
-# STATIC_ROOT = os.path.join(BASE_DIR, "staticfiles")
+STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
+
+if not DEBUG:
+    MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')
+    STORAGES = {
+        'default': {
+            'BACKEND': 'django.core.files.storage.FileSystemStorage',
+        },
+        'staticfiles': {
+            'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+        },
+    }
+
 # TEMPLATES[0]["DIRS"] = [os.path.join(BASE_DIR, "templates")]
 # STATICFILES_DIRS = [os.path.join(BASE_DIR, "static")]
 
@@ -77,8 +92,43 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'sistema_escolar_backend.wsgi.application'
 
+DATABASE_URL = os.getenv('DATABASE_URL')
+POSTGRES_VARIABLES = (
+    'POSTGRES_DB',
+    'POSTGRES_USER',
+    'POSTGRES_PASSWORD',
+    'POSTGRES_HOST',
+    'POSTGRES_PORT',
+)
 DATABASE_OPTIONS = {'charset': 'utf8mb4'}
-if os.getenv('DB_NAME'):
+
+if DATABASE_URL:
+    DATABASES = {'default': dj_database_url.parse(DATABASE_URL, conn_max_age=600)}
+    if DATABASES['default']['ENGINE'] != 'django.db.backends.postgresql':
+        raise ImproperlyConfigured('DATABASE_URL debe apuntar a una base de datos PostgreSQL.')
+    DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = 'require'
+elif any(variable in os.environ for variable in POSTGRES_VARIABLES):
+    postgres_required_variables = POSTGRES_VARIABLES[:-1]
+    missing_variables = [
+        variable for variable in postgres_required_variables if not os.getenv(variable)
+    ]
+    if missing_variables:
+        raise ImproperlyConfigured(
+            'Faltan variables de PostgreSQL: ' + ', '.join(missing_variables)
+        )
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.environ['POSTGRES_DB'],
+            'USER': os.environ['POSTGRES_USER'],
+            'PASSWORD': os.environ['POSTGRES_PASSWORD'],
+            'HOST': os.environ['POSTGRES_HOST'],
+            'PORT': os.getenv('POSTGRES_PORT', '5432'),
+            'CONN_MAX_AGE': 600,
+            'OPTIONS': {'sslmode': 'require'},
+        }
+    }
+elif os.getenv('DB_NAME'):
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.mysql',

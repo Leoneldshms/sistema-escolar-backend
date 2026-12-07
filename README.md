@@ -45,6 +45,17 @@ API del sistema escolar, desarrollada con Django 5 y Django REST Framework. Gest
 
    La API local queda disponible en `http://127.0.0.1:8000/`. El frontend de desarrollo usa `http://127.0.0.1:8000` como URL base.
 
+## Despliegue en Render con PostgreSQL (Neon)
+
+Render puede instalar las dependencias desde `requirements.txt`. Configura estos comandos:
+
+- **Build:** `pip install -r requirements.txt && python manage.py collectstatic --no-input && python manage.py migrate`
+- **Start:** `gunicorn sistema_escolar_backend.wsgi:application`
+
+En las variables privadas del servicio configura `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=false`, `DJANGO_ALLOWED_HOSTS` con el dominio de Render y `CORS_ALLOWED_ORIGINS` con el origen del frontend. Para la base de datos, usa la URL privada de Neon en `DATABASE_URL`; la aplicación valida que sea PostgreSQL y exige SSL. También se admite la configuración por `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST` y opcionalmente `POSTGRES_PORT` (predeterminado `5432`), igualmente con SSL requerido.
+
+No escribas estas credenciales en el repositorio. WhiteNoise sirve los archivos estáticos en producción; el entorno local conserva su comportamiento de estáticos de Django.
+
 ## Credenciales de prueba
 
 Estos datos son **ejemplos**, no cuentas creadas ni credenciales de despliegue. Crea las cuentas de prueba y sustituye los correos por los que uses:
